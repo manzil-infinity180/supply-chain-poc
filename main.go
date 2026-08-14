@@ -1,34 +1,50 @@
 // Tiny service for the supply-chain POC: build → sign → attest → verify at
-// admission. Two endpoints so the running pod can prove which release it is.
+// admission. Uses a few real dependencies (router, uuid, structured logging)
+// so the SBOM contains a realistic module list, not just stdlib.
 package main
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
 	"os"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
 )
 
-// version is stamped at build time via -ldflags "-X main.version=v0.1.0".
+// version is stamped at build time via -ldflags "-X main.version=v0.2.0".
 var version = "dev"
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+	log := zerolog.New(os.Stdout).With().Timestamp().Str("service", "supply-chain-poc").Logger()
+
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+
+	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
-	mux.HandleFunc("/version", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"service": "supply-chain-poc",
-			"version": version,
-		})
+	r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]string{"service": "supply-chain-poc", "version": version})
+	})
+	r.Get("/id", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]string{"id": uuid.NewString()})
 	})
 
 	addr := ":" + envOr("PORT", "8080")
-	log.Printf("supply-chain-poc %s listening on %s", version, addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	log.Info().Str("addr", addr).Str("version", version).Msg("listening")
+	if err := http.ListenAndServe(addr, r); err != nil {
+		log.Fatal().Err(err).Msg("server exited")
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func envOr(key, fallback string) string {

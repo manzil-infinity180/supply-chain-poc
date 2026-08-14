@@ -80,3 +80,39 @@ cosign download attestation --predicate-type https://spdx.dev/Document \
 - Signatures bind to the **digest**, never the tag.
 - `--tlog-upload=false` + `ignoreTlog` = internal keyed setup, no public
   transparency log (Cloud Audit Logs plays that role in production via KMS).
+
+## Query cookbook — pull, inspect, verify (public key only)
+
+```bash
+IMG=ghcr.io/rahulxf-ghl/supply-chain-poc@sha256:DIGEST    # always query by digest
+
+# what supply-chain artifacts exist on this image?
+cosign tree $IMG
+
+# is it ours? (signature)
+cosign verify --key cosign.pub --insecure-ignore-tlog $IMG
+
+# look inside the SBOM (fetch only, no crypto)
+cosign download attestation --predicate-type https://spdx.dev/Document $IMG \
+  | jq -r '.payload' | base64 -d | jq '.predicate.packages[] | {name, versionInfo}'
+
+# the Log4j drill — is package X in this image?
+cosign download attestation --predicate-type https://spdx.dev/Document $IMG \
+  | jq -r '.payload' | base64 -d | jq -r '.predicate.packages[].name' | grep -i <pkg>
+
+# who built it? (VERIFIES the document signature first, then decodes)
+cosign verify-attestation --key cosign.pub --insecure-ignore-tlog \
+  --type slsaprovenance $IMG | jq -r '.payload' | base64 -d | jq '.predicate'
+```
+
+`download attestation` fetches without checking; `verify-attestation` fails if the
+document wasn't signed by our key — use the verify form when the answer matters.
+
+## Terminology
+
+- **Signature (`.sig`)** — endorses the image digest itself; no content.
+- **Attestation (`.att`)** — a signed in-toto document *about* the image (DSSE
+  envelope). The content type is the *predicate*:
+  - **SBOM** (`https://spdx.dev/Document`) — package inventory (syft).
+  - **Provenance** (`https://slsa.dev/provenance/v0.2`) — repo, commit,
+    workflow, run URL that built it.
