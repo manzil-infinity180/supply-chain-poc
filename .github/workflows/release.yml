@@ -75,6 +75,35 @@ jobs:
             --type spdxjson --predicate sbom.spdx.json \
             "${IMAGE}@${{ steps.build.outputs.digest }}"
 
+      - name: Provenance attestation (SLSA)
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          cat > provenance.json <<EOF
+          {
+            "buildDefinition": {
+              "buildType": "https://github.com/rahulxf-ghl/supply-chain-poc/actions/v1",
+              "externalParameters": {
+                "repository": "${{ github.server_url }}/${{ github.repository }}",
+                "ref": "${{ github.ref }}",
+                "commit": "${{ github.sha }}"
+              },
+              "internalParameters": {
+                "workflow": "${{ github.workflow }}",
+                "runId": "${{ github.run_id }}",
+                "runUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+              }
+            },
+            "runDetails": {
+              "builder": { "id": "https://github.com/actions/runner" }
+            }
+          }
+          EOF
+          cosign attest --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false \
+            --type slsaprovenance --predicate provenance.json \
+            "${IMAGE}@${{ steps.build.outputs.digest }}"
+
       - name: Release summary
         run: |
           {

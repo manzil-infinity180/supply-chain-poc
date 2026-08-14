@@ -2,3 +2,4 @@
 cosign.key
 .cosign-password*
 sbom*.json
+provenance.json
