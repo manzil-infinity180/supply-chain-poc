@@ -186,6 +186,32 @@ cosign verify-attestation --key cosign.pub --insecure-ignore-tlog \
 `download attestation` fetches without checking; `verify-attestation` fails if the
 document wasn't signed by our key — use the verify form when the answer matters.
 
+## Key compromise / rotation runbook
+
+**Routine rotation** — generate new keypair; verifiers (Kyverno policy) list
+BOTH public keys during a transition window; new builds sign with the new key;
+drop the old key once old images age out. No emergency.
+
+**Compromise (key leaked)** — order matters:
+
+1. **Revoke trust first**: remove the old public key from every verifier
+   (Kyverno / BinAuthz policy). Everything signed by it — attacker's images
+   and ours — fails admission immediately. Cryptographically indistinguishable,
+   so all of it goes.
+2. Generate the new keypair; update CI secrets, `cosign.pub`, and the policy.
+3. **Re-sign known-good digests** with the new key — "known-good" proven by
+   provenance + the matching CI run. Attacker-signed digests have no CI run,
+   so they never regain trust.
+4. `kubectl rollout restart` the workloads: admission only checks at pod
+   creation, so force re-verification under the new key.
+
+**Why production uses KMS instead of a key file**: a file key that leaks is
+copied — offline signing is invisible and unenumerable. A KMS key cannot be
+exported; "compromise" can only be a stolen IAM identity *invoking* KMS, and
+every sign op is in Cloud Audit Logs — you get the exact list of digests
+signed during the incident window, revoke the principal, and re-sign only the
+legitimate ones.
+
 ## Terminology
 
 - **Signature (`.sig`)** — endorses the image digest itself; no content.
