@@ -3,12 +3,12 @@
 End-to-end POC of the container supply-chain design (sign → store → verify at
 admission), using stand-ins for every production piece:
 
-| POC | Production |
+| This repo uses | Other options for the same role |
 |---|---|
-| GitHub Actions (`.github/workflows/release.yml`) | Jenkins CI |
-| GH Actions secrets (`COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD`) | Cloud KMS |
-| GHCR (`ghcr.io/rahulxf-ghl/supply-chain-poc`) | Artifact Registry |
-| kind + Kyverno (`k8s/kyverno-verify-policy.yaml`) | GKE + Binary Authorization |
+| GitHub Actions (`.github/workflows/release.yml`) | Jenkins, GitLab CI, Cloud Build |
+| GH Actions secrets (key storage) | Cloud KMS / Vault / OpenBao — managed keys are stronger: non-exportable, audit-logged |
+| GHCR (`ghcr.io/rahulxf-ghl/supply-chain-poc`) | Artifact Registry, ECR, Harbor — any OCI registry works |
+| Kyverno (`k8s/kyverno-verify-policy.yaml`) — CNCF, runs on any Kubernetes | GCP Binary Authorization (GKE-managed, config-only) |
 
 ## The whole flow (what this repo actually implements)
 
@@ -56,9 +56,19 @@ flowchart TB
   style O fill:#b0452f,color:#fff
 ```
 
-Production mapping: GitHub Actions → Jenkins CI · Actions secrets → Cloud KMS
-(key never extractable there) · GHCR → Artifact Registry · Kyverno on kind →
-Binary Authorization on GKE. Same flow, hardened pieces.
+Every box is swappable — CI (Actions/Jenkins/GitLab/Cloud Build), key store
+(secrets/KMS/Vault), registry (any OCI), admission (Kyverno anywhere /
+BinAuthz on GKE). The flow is the design; the components are choices.
+
+## Demo recordings
+
+### 1 — Verification with cosign (signature, SBOM, provenance)
+
+![cosign verification demo](demos/demo1-verify.gif)
+
+### 2 — Admission enforcement (unsigned DENIED, signed runs)
+
+![Kyverno admission demo](demos/demo2-admission.gif)
 
 ## Release flow (CI)
 
@@ -220,3 +230,27 @@ legitimate ones.
   - **SBOM** (`https://spdx.dev/Document`) — package inventory (syft).
   - **Provenance** (`https://slsa.dev/provenance/v0.2`) — repo, commit,
     workflow, run URL that built it.
+
+## Play or re-record the demos locally
+
+Crisper text and pause/step (space, `.`) with the asciinema casts:
+
+```bash
+asciinema play demos/demo1-verify.cast      # cosign: tree, signature, SBOM, provenance
+asciinema play demos/demo2-admission.cast   # Kyverno: unsigned image DENIED, signed image runs
+```
+
+Re-record any time — the scripts run the real commands against GHCR / the kind
+cluster, with narrated comments:
+
+```bash
+asciinema rec --overwrite -c "bash demos/demo1-verify.sh" demos/demo1-verify.cast
+asciinema rec --overwrite -c "bash demos/demo2-admission.sh" demos/demo2-admission.cast
+
+# regenerate the README gifs from the new takes:
+agg --theme dracula --font-size 16 --speed 1.2 demos/demo1-verify.cast demos/demo1-verify.gif
+agg --theme dracula --font-size 16 --speed 1.2 demos/demo2-admission.cast demos/demo2-admission.gif
+```
+
+To share on the web: `asciinema upload demos/<file>.cast` (needs an
+asciinema.org account; the link it prints is unlisted by default).
