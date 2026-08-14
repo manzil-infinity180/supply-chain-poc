@@ -1,0 +1,34 @@
+# Admission enforcement — the BinAuthz stand-in for local k8s.
+# Any pod using an image from ghcr.io/rahulxf-ghl/* must carry a cosign
+# signature verifiable by our public key; everything else in the cluster
+# (kyverno itself, kind infra) is out of scope on purpose.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-ci-signature
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  failurePolicy: Fail
+  rules:
+    - name: verify-ci-signature
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      verifyImages:
+        - imageReferences: ["ghcr.io/rahulxf-ghl/supply-chain-poc*"]
+          mutateDigest: true
+          verifyDigest: true
+          attestors:
+            - entries:
+                - keys:
+                    publicKeys: |-
+                      -----BEGIN PUBLIC KEY-----
+                      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzCx2jF8ED5Jg3rVollvuWYmkyxki
+                      0UfUAmmhRtzuLs5FHOmMxyDOO4fsDyaHnxDM3HDdazZN83IPy17YaXIq5A==
+                      -----END PUBLIC KEY-----
+                    ctlog:
+                      ignoreSCT: true
+                    rekor:
+                      ignoreTlog: true
