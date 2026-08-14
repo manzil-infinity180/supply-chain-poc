@@ -116,20 +116,78 @@ The `:unsigned` tag is a real, pullable image in the same registry — rejected
 purely because it carries no signature from our key. Same behavior Binary
 Authorization gives on GKE, regardless of who applies the manifest.
 
-## 7. Key-compromise drill (executed)
+## 7. Key-compromise drill (executed) — full transcript
 
-Simulated a leaked `COSIGN_PRIVATE_KEY` and ran the runbook end to end:
+Scenario: assume `COSIGN_PRIVATE_KEY` leaked. Goal: revoke, stay available,
+re-establish trust, recover. Everything below was actually run; outputs are real.
 
-1. **Revoke**: new keypair generated; Kyverno policy updated to trust ONLY the
-   new public key. Old key discarded.
-2. **Fail closed, stay up**: `rollout restart` → the new ReplicaSet was denied
-   at admission (`FailedCreate` — old signature no longer trusted) while the
-   existing pod kept serving traffic. New workloads blocked, availability kept.
-3. **Re-sign known-good**: the `resign` workflow (workflow_dispatch, digest
-   input) signed `sha256:3c8640…` with the new key from CI — the key never
-   touched a laptop. `cosign verify` against the new public key passes.
-4. **Recover**: rollout succeeded; `/version` → v0.2.0 under the new key.
+### Step 1 — Revoke: new keypair, policy trusts ONLY the new key
 
-Elapsed: ~5 minutes. In production the same drill applies with one upgrade:
-Cloud KMS audit logs would enumerate everything signed during the incident
-window, so "known-good" is a log query instead of manual CI-run matching.
+```
+$ mv cosign.key cosign.key.compromised          # old key is dead to us
+$ export COSIGN_PASSWORD=$(openssl rand -base64 24)
+$ cosign generate-key-pair
+Public key written to cosign.pub
+
+$ printf '%s' "$COSIGN_PASSWORD" | gh secret set COSIGN_PASSWORD
+$ gh secret set COSIGN_PRIVATE_KEY < cosign.key      # CI rotated
+
+# embed the NEW public key in k8s/kyverno-verify-policy.yaml, then:
+$ kubectl apply -f k8s/kyverno-verify-policy.yaml
+clusterpolicy.kyverno.io/require-ci-signature configured
+```
+
+Trust is now revoked: every existing image was signed with the old key, and the
+cluster no longer accepts it.
+
+### Step 2 — Prove it fails closed (without killing what's running)
+
+```
+$ kubectl rollout restart deploy/poc-app
+$ kubectl get rs -l app=poc-app -o wide
+poc-app-6975498c6c   1   1   1   15m   ...v0.2.0@sha256:3c8640…   ← OLD pod still serving
+poc-app-6c94987bb    1   0   0   8s    ...v0.2.0@sha256:3c8640…   ← NEW pods can't be created
+
+$ kubectl get events --field-selector reason=FailedCreate
+Warning  FailedCreate  replicaset/poc-app-6c94987bb
+  Error creating: admission webhook "mutate.kyverno.svc-fail" denied the request: ...
+```
+
+The important nuance: admission blocks **new pod creation** only — the running
+pod keeps serving. New workloads blocked, availability preserved.
+
+### Step 3 — Re-sign the known-good digest (from CI, never a laptop)
+
+"Known-good" = the digest's provenance attestation matches a real CI run.
+The `resign` workflow signs a given digest with the current (new) key:
+
+```
+$ gh workflow run resign.yml -f digest=sha256:3c8640d1ac18762b1e7cc992a2e4aef037606b14ddba0d848dc9abf4ec5e57f1
+$ gh run watch   # → success
+
+$ cosign verify --key cosign.pub --insecure-ignore-tlog \
+    ghcr.io/rahulxf-ghl/supply-chain-poc@sha256:3c8640d1…
+Verification for … --
+  - The signatures were verified against the specified public key   ← NEW key
+```
+
+### Step 4 — Recover
+
+```
+$ kubectl rollout restart deploy/poc-app
+$ kubectl rollout status deploy/poc-app
+deployment "poc-app" successfully rolled out
+
+$ kubectl get pods -l app=poc-app
+poc-app-66b7d49499-zh67q   1/1   Running
+
+$ curl localhost:8080/version     # via port-forward
+{"service":"supply-chain-poc","version":"v0.2.0"}
+```
+
+### Timeline & production note
+
+Whole drill: **~5 minutes**. Same runbook in production, with one upgrade:
+a Cloud KMS key cannot be copied, so "compromise" can only be a stolen IAM
+identity invoking KMS — and every sign op is in Cloud Audit Logs. "Which
+digests are known-good" becomes a log query instead of manual CI-run matching.
