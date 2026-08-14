@@ -115,3 +115,21 @@ $ curl localhost:8080/version
 The `:unsigned` tag is a real, pullable image in the same registry — rejected
 purely because it carries no signature from our key. Same behavior Binary
 Authorization gives on GKE, regardless of who applies the manifest.
+
+## 7. Key-compromise drill (executed)
+
+Simulated a leaked `COSIGN_PRIVATE_KEY` and ran the runbook end to end:
+
+1. **Revoke**: new keypair generated; Kyverno policy updated to trust ONLY the
+   new public key. Old key discarded.
+2. **Fail closed, stay up**: `rollout restart` → the new ReplicaSet was denied
+   at admission (`FailedCreate` — old signature no longer trusted) while the
+   existing pod kept serving traffic. New workloads blocked, availability kept.
+3. **Re-sign known-good**: the `resign` workflow (workflow_dispatch, digest
+   input) signed `sha256:3c8640…` with the new key from CI — the key never
+   touched a laptop. `cosign verify` against the new public key passes.
+4. **Recover**: rollout succeeded; `/version` → v0.2.0 under the new key.
+
+Elapsed: ~5 minutes. In production the same drill applies with one upgrade:
+Cloud KMS audit logs would enumerate everything signed during the incident
+window, so "known-good" is a log query instead of manual CI-run matching.
