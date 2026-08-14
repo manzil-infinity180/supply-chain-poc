@@ -131,6 +131,34 @@ cosign download attestation --predicate-type https://spdx.dev/Document \
 - `--tlog-upload=false` + `ignoreTlog` = internal keyed setup, no public
   transparency log (Cloud Audit Logs plays that role in production via KMS).
 
+## SLSA level: where this POC stands
+
+**Today: SLSA Build L2.** Hosted build platform (GitHub Actions), signed
+provenance (cosign + key), verified downstream — that is the L2 definition.
+
+**Why not L3:** the workflow itself holds the signing key
+(`COSIGN_PRIVATE_KEY` secret is readable by build steps), so a malicious build
+step could sign fabricated provenance. L3 = provenance **unforgeable by the
+build job**: generated and signed by the platform, out of the job's reach, on
+ephemeral isolated builders (the runners already are).
+
+**What L3 would take here** (deliberately parked):
+
+1. Add a job calling the SLSA project's trusted reusable workflow
+   (`slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml`)
+   with our image digest — it runs in isolation our code cannot touch and signs
+   keylessly via GitHub OIDC + Sigstore (Fulcio cert, Rekor transparency log).
+2. Verify with `slsa-verifier` — checks "built by *this repo's* release
+   workflow at *this tag*", identity-based instead of key-based.
+3. Trade-off to accept: keyless signing publishes digest + repo identity to the
+   public Rekor log (our keyed setup avoids that with `--tlog-upload=false`).
+
+The image **signature** stays key-based either way (admission verifies by key);
+only provenance signing moves to the platform. Production note: L3 is a
+property of the build *platform* — GitHub Actions and Google Cloud Build can
+grant it, classic self-hosted Jenkins cannot (its admins control the platform,
+so nothing it signs is unforgeable by definition).
+
 ## Query cookbook — pull, inspect, verify (public key only)
 
 ```bash
