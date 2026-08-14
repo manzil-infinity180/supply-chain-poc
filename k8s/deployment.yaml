@@ -19,7 +19,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: app
-          image: ghcr.io/rahulxf-ghl/supply-chain-poc:v0.1.0 # pin @sha256:… from the release summary
+          image: ghcr.io/rahulxf-ghl/supply-chain-poc:v0.1.0@sha256:c42359e6144007cb1bf224318f3d7f0ba3ab60aa3449d35ed1c7347e7f4ffa3f
           ports:
             - containerPort: 8080
           readinessProbe:

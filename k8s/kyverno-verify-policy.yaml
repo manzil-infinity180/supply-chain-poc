@@ -18,6 +18,9 @@ spec:
               kinds: [Pod]
       verifyImages:
         - imageReferences: ["ghcr.io/rahulxf-ghl/supply-chain-poc*"]
+          # Kyverno fetches .sig from private GHCR with this secret (kyverno ns).
+          imageRegistryCredentials:
+            secrets: [ghcr-pull]
           mutateDigest: true
           verifyDigest: true
           attestors:

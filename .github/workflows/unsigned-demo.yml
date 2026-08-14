@@ -1,0 +1,29 @@
+# Pushes a genuinely UNSIGNED image to the protected prefix, for the admission
+# rejection demo: the tag exists, pulls fine, but carries no cosign signature —
+# so Kyverno/BinAuthz must deny it. Copies a digest-pinned alpine manifest
+# (multi-arch, no build involved).
+name: unsigned-demo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  push-unsigned:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy alpine as the unsigned tag
+        run: |
+          docker buildx imagetools create \
+            --tag ghcr.io/${{ github.repository }}:unsigned \
+            alpine:3.22@sha256:14358309a308569c32bdc37e2e0e9694be33a9d99e68afb0f5ff33cc1f695dce
