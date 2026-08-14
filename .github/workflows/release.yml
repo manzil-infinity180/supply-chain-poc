@@ -82,21 +82,18 @@ jobs:
         run: |
           cat > provenance.json <<EOF
           {
-            "buildDefinition": {
-              "buildType": "https://github.com/rahulxf-ghl/supply-chain-poc/actions/v1",
-              "externalParameters": {
-                "repository": "${{ github.server_url }}/${{ github.repository }}",
-                "ref": "${{ github.ref }}",
-                "commit": "${{ github.sha }}"
+            "builder": { "id": "https://github.com/actions/runner" },
+            "buildType": "https://github.com/rahulxf-ghl/supply-chain-poc/actions/v1",
+            "invocation": {
+              "configSource": {
+                "uri": "git+${{ github.server_url }}/${{ github.repository }}",
+                "digest": { "sha1": "${{ github.sha }}" },
+                "entryPoint": "${{ github.workflow }}"
               },
-              "internalParameters": {
-                "workflow": "${{ github.workflow }}",
+              "environment": {
                 "runId": "${{ github.run_id }}",
                 "runUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
               }
-            },
-            "runDetails": {
-              "builder": { "id": "https://github.com/actions/runner" }
             }
           }
           EOF
