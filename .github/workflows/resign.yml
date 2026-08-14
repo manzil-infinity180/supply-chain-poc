@@ -1,0 +1,36 @@
+# Re-sign a known-good digest with the CURRENT key — the key-rotation runbook's
+# step 3. "Known-good" must be established first (provenance + matching CI run).
+name: resign
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: "Image digest to re-sign (sha256:…)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  resign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      - name: Sign digest with current key
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false \
+            "ghcr.io/${{ github.repository }}@${{ github.event.inputs.digest }}"

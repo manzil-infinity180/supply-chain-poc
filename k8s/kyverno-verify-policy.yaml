@@ -28,8 +28,8 @@ spec:
                 - keys:
                     publicKeys: |-
                       -----BEGIN PUBLIC KEY-----
-                      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8PF4KhBNFENkXwB4cp9u1lwSr9F2
-                      3ud/eZGQNfAQbIOpFy34cqg6Ibc8m40VtQdNsBaMulr3XSe8HK0YhV5SFA==
+                      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2vbm+z9doE9Lm9WYQPqIlxXvb0oK
+                      h8PldFps/7vVNx0Shxg8KEf6CYIOoV0HSqn4ZYqjVST8Qs/r73USwfyORw==
                       -----END PUBLIC KEY-----
                     ctlog:
                       ignoreSCT: true
