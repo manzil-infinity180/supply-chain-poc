@@ -10,6 +10,56 @@ admission), using stand-ins for every production piece:
 | GHCR (`ghcr.io/rahulxf-ghl/supply-chain-poc`) | Artifact Registry |
 | kind + Kyverno (`k8s/kyverno-verify-policy.yaml`) | GKE + Binary Authorization |
 
+## The whole flow (what this repo actually implements)
+
+```mermaid
+flowchart TB
+  subgraph GH["GitHub (this repo)"]
+    A["git tag v0.2.0 + push"]
+  end
+  subgraph CI["GitHub Actions — release.yml (produces)"]
+    B["go test"]
+    C["buildx multi-arch build\n(distroless/static, digest-pinned bases)"]
+    D["push :v0.2.0 to GHCR\n+ capture DIGEST sha256:3c8640…"]
+    E["cosign sign @digest\n(--tlog-upload=false)"]
+    F["syft SBOM → cosign attest\n(spdxjson)"]
+    G["cosign attest\n(slsaprovenance: repo, commit, run)"]
+  end
+  subgraph KEY["GitHub Actions secrets (KMS stand-in)"]
+    K["COSIGN_PRIVATE_KEY\n+ COSIGN_PASSWORD"]
+  end
+  subgraph REG["GHCR (stores, by digest)"]
+    H["image @sha256:3c8640…"]
+    I[".sig — signature"]
+    J[".att — SBOM + provenance"]
+  end
+  subgraph CD["Deploy (k8s/deployment.yaml)"]
+    L["pin v0.2.0@sha256:3c8640…"]
+  end
+  subgraph K8S["kind cluster (verifies)"]
+    M{"Kyverno admission\nverifyImages vs cosign.pub"}
+    N["poc-app: Running"]
+    O["poc-app-unsigned: DENIED\n'no signatures found'"]
+  end
+  A --> B --> C --> D --> E --> F --> G
+  E -.->|"key read at sign time"| K
+  D --> H
+  E --> I
+  F --> J
+  G --> J
+  L --> M
+  H --> M
+  I -->|"checked against cosign.pub"| M
+  M -->|"signed by our key"| N
+  M -->|"no / foreign signature"| O
+  style N fill:#23806b,color:#fff
+  style O fill:#b0452f,color:#fff
+```
+
+Production mapping: GitHub Actions → Jenkins CI · Actions secrets → Cloud KMS
+(key never extractable there) · GHCR → Artifact Registry · Kyverno on kind →
+Binary Authorization on GKE. Same flow, hardened pieces.
+
 ## Release flow (CI)
 
 ```
