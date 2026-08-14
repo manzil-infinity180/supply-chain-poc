@@ -1,3 +1,4 @@
-# NEVER commit the private key
+# NEVER commit the private key or password
 cosign.key
+.cosign-password*
 sbom*.json
