@@ -17,9 +17,7 @@ import (
 // version is stamped at build time via -ldflags "-X main.version=v0.2.0".
 var version = "dev"
 
-func main() {
-	log := zerolog.New(os.Stdout).With().Timestamp().Str("service", "supply-chain-poc").Logger()
-
+func newRouter() *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
@@ -34,6 +32,14 @@ func main() {
 	r.Get("/id", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"id": uuid.NewString()})
 	})
+
+	return r
+}
+
+func main() {
+	log := zerolog.New(os.Stdout).With().Timestamp().Str("service", "supply-chain-poc").Logger()
+
+	r := newRouter()
 
 	addr := ":" + envOr("PORT", "8080")
 	log.Info().Str("addr", addr).Str("version", version).Msg("listening")
